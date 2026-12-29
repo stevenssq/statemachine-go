@@ -12,7 +12,7 @@ var stateMachine *StateMachine
 
 func InitFsm() {
 	//创建状态机
-	stateMachine = &StateMachine{State: NewState()}
+	stateMachine = NewStateMachine()
 
 	//创建父状态
 	workState := NewState()

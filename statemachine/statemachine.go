@@ -2,7 +2,6 @@ package statemachine
 
 import (
 	"fmt"
-	"sync"
 	"time"
 )
 
@@ -19,10 +18,16 @@ type S_TransEvent struct {
 
 type StateMachine struct {
 	State
-	finalState    Stater
-	machineState  int
-	transVec      []S_TransEvent
-	transVecMutex sync.Mutex
+	finalState   Stater
+	machineState int
+	transCh      chan S_TransEvent
+}
+
+func NewStateMachine() *StateMachine {
+	return &StateMachine{
+		State:   NewState(),
+		transCh: make(chan S_TransEvent, 128),
+	}
 }
 
 func (s *StateMachine) AddFinalState(finalState Stater) {
@@ -30,18 +35,11 @@ func (s *StateMachine) AddFinalState(finalState Stater) {
 }
 
 func (s *StateMachine) setTransEvent(transEvent S_TransEvent) {
-	s.transVecMutex.Lock()
-	s.transVec = append(s.transVec, transEvent)
-	s.transVecMutex.Unlock()
-}
-
-func (s *StateMachine) getTransEvent() S_TransEvent {
-	s.transVecMutex.Lock()
-	transEvent := s.transVec[0]
-	s.transVec = s.transVec[1:]
-	s.transVecMutex.Unlock()
-
-	return transEvent
+	select {
+	case s.transCh <- transEvent:
+	default:
+		fmt.Println("trans event channel full, drop event")
+	}
 }
 
 func (s *StateMachine) executeState() {
@@ -93,11 +91,11 @@ func (s *StateMachine) setMachineState(state int) {
 }
 
 func (s *StateMachine) transferOperate() {
-	if 0 == len(s.transVec) {
+	if len(s.transCh) == 0 {
 		return
 	}
 
-	transEvent := s.getTransEvent()
+	transEvent := <-s.transCh
 
 	if transEvent.cmd == "start" {
 		if RUNNING == s.getMachineState() {

@@ -26,12 +26,15 @@ type State struct {
 	lastState    Stater
 	currentEvent S_EVENT
 	lastEvent    S_EVENT
-	eventList    []S_EVENT
+	eventCh      chan S_EVENT
 	StateMap     map[string]Stater
 }
 
 func NewState() State {
-	return State{StateMap: make(map[string]Stater)}
+	return State{
+		StateMap: make(map[string]Stater),
+		eventCh:  make(chan S_EVENT, 256),
+	}
 }
 
 func (s *State) stateInit() {
@@ -39,7 +42,15 @@ func (s *State) stateInit() {
 	s.lastState = nil
 	s.currentEvent = S_EVENT{nextState: "", para: ""}
 	s.lastEvent = S_EVENT{nextState: "", para: ""}
-	s.eventList = s.eventList[0:0]
+	// 清空通道中残留的事件（非阻塞排空）
+	for {
+		select {
+		case <-s.eventCh:
+			// 丢弃
+		default:
+			return
+		}
+	}
 }
 
 func (s State) OnEntry(para interface{}) {
@@ -112,24 +123,22 @@ func (s *State) PostEvent(event string, paras ...interface{}) {
 		tmpEvent.para = paras[0]
 	}
 
-	s.eventList = append(s.eventList, tmpEvent)
+	select {
+	case s.eventCh <- tmpEvent:
+	default:
+		fmt.Println("event channel is full, event dropped:", event)
+	}
 }
 
 func (s *State) getNextEvent() S_EVENT {
 	event := S_EVENT{"NULL event", ""}
 
-	if len(s.eventList) == 0 {
-		return event
-	}
-
 	for {
-		if len(s.eventList) > 0 {
-			event = s.eventList[0]
-			s.eventList = s.eventList[1:]
-		} else {
-			break
+		select {
+		case e := <-s.eventCh:
+			event = e // 持续覆盖，保留最后一个
+		default:
+			return event
 		}
 	}
-
-	return event
 }
