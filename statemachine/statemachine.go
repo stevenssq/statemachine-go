@@ -91,11 +91,13 @@ func (s *StateMachine) setMachineState(state int) {
 }
 
 func (s *StateMachine) transferOperate() {
-	if len(s.transCh) == 0 {
+	var transEvent S_TransEvent
+
+	select {
+	case transEvent = <-s.transCh:
+	default:
 		return
 	}
-
-	transEvent := <-s.transCh
 
 	if transEvent.cmd == "start" {
 		if RUNNING == s.getMachineState() {
